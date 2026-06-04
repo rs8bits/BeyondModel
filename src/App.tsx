@@ -3,14 +3,17 @@ import {
   abilityLabels,
   choose,
   clearSave,
+  continueAfterSettlement,
   createInitialState,
-  eventsTotal,
   formatEffect,
   getCurrentEvent,
+  getCurrentWeek,
+  getWeekProgress,
+  getWeekSubtitle,
   loadState,
   meterLabels,
   processLabels,
-  replaceLastInternActions,
+  replaceInternActionsForChoice,
   saveState,
 } from "./game/engine";
 import { requestDeepSeekInternActions } from "./game/llmClient";
@@ -36,6 +39,8 @@ export const App = () => {
   const currentEvent = state.weekComplete ? undefined : getCurrentEvent(state);
   const lastRecord = state.history[state.history.length - 1];
   const routePreview = state.settlement?.routeName ?? "形成中";
+  const currentWeek = getCurrentWeek(state);
+  const weekProgress = getWeekProgress(state);
 
   const handleChoice = (choice: Choice) => {
     setState((current) => {
@@ -44,7 +49,9 @@ export const App = () => {
 
       void requestDeepSeekInternActions(next, event, choice).then((actions) => {
         if (actions?.length) {
-          setState((latest) => replaceLastInternActions(latest, actions));
+          setState((latest) =>
+            replaceInternActionsForChoice(latest, event.id, choice.id, actions),
+          );
         }
       });
 
@@ -55,6 +62,10 @@ export const App = () => {
   const handleRestart = () => {
     clearSave();
     setState(createInitialState());
+  };
+
+  const handleContinue = () => {
+    setState((current) => continueAfterSettlement(current));
   };
 
   return (
@@ -70,11 +81,15 @@ export const App = () => {
       </header>
 
       <section className="hud-grid" aria-label="游戏状态">
-        <HudTile label="周次" value="第 1 周" sub="入场与光环褪色" />
+        <HudTile
+          label="周次"
+          value={`第 ${currentWeek} 周`}
+          sub={getWeekSubtitle(currentWeek)}
+        />
         <HudTile
           label="任务进度"
-          value={`${Math.min(state.currentEventIndex + 1, eventsTotal)} / ${eventsTotal}`}
-          sub={state.weekComplete ? "已结算" : "进行中"}
+          value={`${weekProgress.current} / ${weekProgress.total}`}
+          sub={state.gameComplete ? "当前版本完成" : state.weekComplete ? "周结算" : "进行中"}
         />
         <HudTile
           label="成长线"
@@ -115,7 +130,10 @@ export const App = () => {
           {currentEvent ? (
             <EventPanel event={currentEvent} onChoose={handleChoice} />
           ) : (
-            <SettlementPanel settlement={state.settlement} />
+            <SettlementPanel
+              settlement={state.settlement}
+              onContinue={handleContinue}
+            />
           )}
 
           {lastRecord && <FeedbackPanel record={lastRecord} />}
@@ -279,7 +297,13 @@ const PromptSummaryPanel = () => (
   </Panel>
 );
 
-const SettlementPanel = ({ settlement }: { settlement?: Settlement }) => {
+const SettlementPanel = ({
+  settlement,
+  onContinue,
+}: {
+  settlement?: Settlement;
+  onContinue: () => void;
+}) => {
   if (!settlement) {
     return null;
   }
@@ -287,7 +311,7 @@ const SettlementPanel = ({ settlement }: { settlement?: Settlement }) => {
   return (
     <Panel title={settlement.title}>
       <div className="settlement">
-        <p className="eyebrow">WEEK 1 RESULT</p>
+        <p className="eyebrow">WEEK {settlement.week} RESULT</p>
         <h2>{settlement.rankLabel}</h2>
         <p>{settlement.offerText}</p>
         <p>{settlement.mentorReview}</p>
@@ -299,9 +323,18 @@ const SettlementPanel = ({ settlement }: { settlement?: Settlement }) => {
           />
           <ResultBox
             title="风险"
-            items={settlement.warnings.length ? settlement.warnings : ["第一周无显著预警"]}
+            items={settlement.warnings.length ? settlement.warnings : ["本周无显著预警"]}
           />
         </div>
+        {settlement.canContinue ? (
+          <button className="pixel-button continue" type="button" onClick={onContinue}>
+            进入第 {settlement.week + 1} 周
+          </button>
+        ) : (
+          <div className="version-end">
+            当前版本到第 {settlement.week} 周结算。下一步将进入小组组合竞赛。
+          </div>
+        )}
       </div>
     </Panel>
   );

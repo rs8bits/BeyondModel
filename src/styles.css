@@ -236,6 +236,12 @@ h2 {
   border-color: var(--red);
 }
 
+.pixel-button.continue {
+  width: fit-content;
+  border-color: var(--green);
+  color: var(--green);
+}
+
 .metric-list {
   display: grid;
   gap: 12px;
@@ -494,6 +500,14 @@ h2 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.version-end {
+  padding: 10px;
+  border: 2px solid var(--cyan);
+  background: #111817;
+  color: #ccefe5;
+  line-height: 1.6;
 }
 
 .result-box {

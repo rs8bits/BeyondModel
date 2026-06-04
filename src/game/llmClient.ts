@@ -41,6 +41,12 @@ export const requestDeepSeekInternActions = async (
       .filter((action) => Boolean(internProfiles[action.npc as NpcKey]))
       .map((action) => {
         const profile = internProfiles[action.npc as NpcKey];
+        const fallback = profile.defaultActions[event.id] ?? {
+          actionKind: "observe" as const,
+          choiceLabel: "观察局势",
+          publicReason: `${profile.name}会根据当前局势调整合作或竞争策略。`,
+          dialogue: "我先观察一下这一步的后续影响。",
+        };
         const chance =
           action.cooperationChance <= 1
             ? Math.round(action.cooperationChance * 100)
@@ -49,10 +55,10 @@ export const requestDeepSeekInternActions = async (
         return {
           ...action,
           npcName: action.npcName || profile.name,
-          actionKind: action.actionKind || "observe",
-          choiceLabel: action.choiceLabel || "保持观察",
-          publicReason: action.publicReason || profile.defaultActions[event.id].publicReason,
-          dialogue: action.dialogue || profile.defaultActions[event.id].dialogue,
+          actionKind: action.actionKind || fallback.actionKind,
+          choiceLabel: action.choiceLabel || fallback.choiceLabel,
+          publicReason: action.publicReason || fallback.publicReason,
+          dialogue: action.dialogue || fallback.dialogue,
           cooperationChance: Math.max(0, Math.min(100, chance)),
           source: "deepseek",
         };

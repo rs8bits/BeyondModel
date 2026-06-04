@@ -149,6 +149,7 @@ export interface ChoiceRecord {
 }
 
 export interface Settlement {
+  week: number;
   title: string;
   rankLabel: string;
   offerText: string;
@@ -156,11 +157,14 @@ export interface Settlement {
   warnings: string[];
   routeName: string;
   mentorReview: string;
+  canContinue: boolean;
 }
 
 export interface GameState {
   currentEventIndex: number;
   weekComplete: boolean;
+  gameComplete: boolean;
+  completedWeeks: number[];
   abilities: Record<AbilityKey, number>;
   meters: Record<MeterKey, number>;
   process: Record<ProcessKey, number>;

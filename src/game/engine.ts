@@ -1,4 +1,4 @@
-import { week1Events } from "../data/week1";
+import { gameEvents, weekMeta } from "../data/events";
 import { internProfiles } from "../data/interns";
 import type {
   Choice,
@@ -6,14 +6,16 @@ import type {
   EffectTarget,
   GameState,
   InternAction,
+  InternActionKind,
   InteractionType,
   NumericEffect,
   NpcInteraction,
+  NpcKey,
   RouteTag,
   Settlement,
 } from "./types";
 
-const STORAGE_KEY = "hengyao-week1-save";
+const STORAGE_KEY = "hengyao-game-save";
 
 export const abilityLabels = {
   research: "研究",
@@ -51,6 +53,8 @@ export const processLabels = {
 export const createInitialState = (): GameState => ({
   currentEventIndex: 0,
   weekComplete: false,
+  gameComplete: false,
+  completedWeeks: [],
   abilities: {
     research: 45,
     trading: 40,
@@ -136,7 +140,35 @@ export const createInitialState = (): GameState => ({
 });
 
 export const getCurrentEvent = (state: GameState) =>
-  week1Events[state.currentEventIndex];
+  gameEvents[state.currentEventIndex];
+
+export const getCurrentWeek = (state: GameState) => {
+  if (state.settlement) {
+    return state.settlement.week;
+  }
+
+  return (
+    getCurrentEvent(state)?.week ??
+    state.completedWeeks[state.completedWeeks.length - 1] ??
+    1
+  );
+};
+
+export const getWeekSubtitle = (week: number) => weekMeta[week]?.subtitle ?? "实习考察";
+
+export const getWeekProgress = (state: GameState) => {
+  const week = getCurrentWeek(state);
+  const weekEvents = gameEvents.filter((event) => event.week === week);
+  const firstIndex = gameEvents.findIndex((event) => event.week === week);
+  const current = state.weekComplete
+    ? weekEvents.length
+    : Math.max(1, state.currentEventIndex - firstIndex + 1);
+
+  return {
+    current: Math.min(current, weekEvents.length),
+    total: weekEvents.length,
+  };
+};
 
 export const saveState = (state: GameState) => {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -161,7 +193,7 @@ export const clearSave = () => {
 };
 
 export const choose = (state: GameState, choice: Choice): GameState => {
-  if (state.weekComplete) {
+  if (state.weekComplete || state.gameComplete) {
     return state;
   }
 
@@ -193,13 +225,31 @@ export const choose = (state: GameState, choice: Choice): GameState => {
   next.routeTags = [...next.routeTags, ...(choice.routeTags ?? [])];
   next.history = [...next.history, record];
 
-  if (next.currentEventIndex >= week1Events.length - 1) {
+  const isWeekEnd =
+    next.currentEventIndex >= gameEvents.length - 1 ||
+    gameEvents[next.currentEventIndex + 1].week !== event.week;
+
+  if (isWeekEnd) {
     next.weekComplete = true;
-    next.settlement = settleWeek1(next);
+    next.completedWeeks = uniqueNumbers([...next.completedWeeks, event.week]);
+    next.settlement = settleWeek(next, event.week);
+    next.gameComplete = next.currentEventIndex >= gameEvents.length - 1;
   } else {
     next.currentEventIndex += 1;
   }
 
+  return next;
+};
+
+export const continueAfterSettlement = (state: GameState): GameState => {
+  if (!state.weekComplete || state.gameComplete || !state.settlement?.canContinue) {
+    return state;
+  }
+
+  const next = cloneState(state);
+  next.currentEventIndex += 1;
+  next.weekComplete = false;
+  next.settlement = undefined;
   return next;
 };
 
@@ -266,6 +316,14 @@ export const getRouteName = (routeTags: RouteTag[]) => {
   return label;
 };
 
+const settleWeek = (state: GameState, week: number): Settlement => {
+  if (week === 2) {
+    return settleWeek2(state);
+  }
+
+  return settleWeek1(state);
+};
+
 const settleWeek1 = (state: GameState): Settlement => {
   const unlocked: string[] = [];
   const warnings: string[] = [];
@@ -323,6 +381,7 @@ const settleWeek1 = (state: GameState): Settlement => {
         : "导师组暂时没有形成强记忆点。第二周需要拿出更清晰的判断。";
 
   return {
+    week: 1,
     title: "第 1 周结算",
     rankLabel,
     offerText,
@@ -330,11 +389,94 @@ const settleWeek1 = (state: GameState): Settlement => {
     warnings,
     routeName,
     mentorReview,
+    canContinue: true,
   };
 };
 
-export const replaceLastInternActions = (
+const settleWeek2 = (state: GameState): Settlement => {
+  const unlocked: string[] = [];
+  const warnings: string[] = [];
+  let rankLabel = "继续观察";
+  let offerText = "你完成了明启智能初筛，但导师组仍在观察你是否能把判断稳定复用。";
+
+  if (state.meters.offerProgress >= 45 && state.meters.riskAlert < 45) {
+    rankLabel = "进入核心竞争圈";
+    offerText = "你的第二周判断已经不只是作业，而像一份可以被讨论的投资建议。";
+  } else if (state.meters.riskAlert >= 60) {
+    rankLabel = "风险观察";
+    offerText = "你的判断有冲击力，但风险警戒过高。第 3 周团队任务会更容易被追问边界。";
+  } else if (state.meters.offerProgress < 22) {
+    rankLabel = "边缘观察";
+    offerText = "你没有明显失误，但缺少足够强的判断记忆点。第 3 周必须争取一次有效贡献。";
+  }
+
+  if (state.flags.includes("w2_finance_customer_risk_checked")) {
+    unlocked.push("明启智能风险预案加成");
+  }
+
+  if (state.flags.includes("w2_cautious_buy_mqai")) {
+    unlocked.push("谨慎买入路线：可在第 4 周延续 MQAI");
+  }
+
+  if (state.flags.includes("w2_no_participation_track_mqai")) {
+    unlocked.push("逆风风控线：关联客户疑点翻盘伏笔");
+  }
+
+  if (state.flags.includes("w2_shared_public_with_credit_trail")) {
+    unlocked.push("信息留痕优势：第 3 周可反制抢功");
+  }
+
+  const closePartners = Object.values(state.npcs)
+    .filter((npc) => npc.affinity >= 32 || npc.cooperationBias >= 24)
+    .map((npc) => npc.name);
+
+  if (closePartners.length > 0) {
+    unlocked.push(`${closePartners.join("、")}更可能在小组赛支援你`);
+  }
+
+  if (state.flags.includes("w2_gave_incomplete_material")) {
+    warnings.push("灰色竞争预警：陈默和梁若安信任下降");
+  }
+
+  if (state.flags.includes("w2_attacked_peer_view")) {
+    warnings.push("团队适配风险：第 3 周被孤立概率提高");
+  }
+
+  if (state.meters.riskAlert >= 50) {
+    warnings.push("风险警戒偏高：导师追问会更尖锐");
+  }
+
+  if (state.process.creditTheftRisk >= 12) {
+    warnings.push("被抢功概率偏高：需要留痕和署名边界");
+  }
+
+  const routeName = getRouteName(state.routeTags);
+  const mentorReview =
+    state.meters.qinFangApproval >= 24 && state.meters.linCheTrust >= 32
+      ? "秦放认可你的执行计划，林澈也认为你的风险边界能被追问。"
+      : state.meters.linCheTrust >= 36
+        ? "林澈更信任你的研究判断，但秦放仍想看到更明确的交易执行。"
+        : state.meters.qinFangApproval >= 24
+          ? "秦放看到了你的进攻性，但导师组会继续检查你有没有低估风险。"
+          : "导师组认为你完成了任务，但还没形成足够鲜明、可承担的职业定位。";
+
+  return {
+    week: 2,
+    title: "第 2 周结算",
+    rankLabel,
+    offerText,
+    unlocked,
+    warnings,
+    routeName,
+    mentorReview,
+    canContinue: false,
+  };
+};
+
+export const replaceInternActionsForChoice = (
   state: GameState,
+  eventId: string,
+  choiceId: string,
   actions: InternAction[],
 ): GameState => {
   if (!state.history.length || !actions.length) {
@@ -342,8 +484,15 @@ export const replaceLastInternActions = (
   }
 
   const next = cloneState(state);
-  const lastIndex = next.history.length - 1;
-  next.history[lastIndex].internActions = actions.map((action) => ({
+  const recordIndex = next.history.findIndex(
+    (record) => record.eventId === eventId && record.choiceId === choiceId,
+  );
+
+  if (recordIndex < 0) {
+    return state;
+  }
+
+  next.history[recordIndex].internActions = actions.map((action) => ({
     ...action,
     source: "deepseek",
   }));
@@ -414,7 +563,7 @@ const generateInternActions = (
     const key = npcKey as keyof GameState["npcs"];
     const npc = state.npcs[key];
     const direct = directInteractions.get(key);
-    const defaultAction = profile.defaultActions[eventId];
+    const defaultAction = profile.defaultActions[eventId] ?? getFallbackInternAction(key, eventId);
     const chance = getCooperationChance(npc.affinity, npc.pressure, npc.cooperationBias, npc.memories.length);
     const latestPositiveMemory = [...npc.memories]
       .reverse()
@@ -534,12 +683,171 @@ const getFollowupDialogue = (name: string) => {
   return lines[name] ?? "我可以继续帮一点。";
 };
 
+const getFallbackInternAction = (
+  npc: NpcKey,
+  eventId: string,
+): {
+  actionKind: InternActionKind;
+  choiceLabel: string;
+  publicReason: string;
+  dialogue: string;
+} => {
+  const week2: Partial<Record<NpcKey, Record<string, {
+    actionKind: InternActionKind;
+    choiceLabel: string;
+    publicReason: string;
+    dialogue: string;
+  }>>> = {
+    shenZhiyi: {
+      W2_T1_DUE_DILIGENCE: {
+        actionKind: "independent",
+        choiceLabel: "搭建明启智能基本面框架",
+        publicReason: "她会先判断赛道、公司和风险证据是否能形成一致结论。",
+        dialogue: "先别急着评级，我要看机会和风险是不是在同一个框架里。",
+      },
+      W2_T2_INFO_INTERACTION: {
+        actionKind: "observe",
+        choiceLabel: "观察玩家如何处理资料边界",
+        publicReason: "她会通过信息共享方式判断玩家是否成熟。",
+        dialogue: "共享可以，但边界最好说清楚。",
+      },
+      W2_T3_INVESTMENT_RATING: {
+        actionKind: "risk_check",
+        choiceLabel: "检查评级和证据是否匹配",
+        publicReason: "她最在意结论强度是否超过证据强度。",
+        dialogue: "评级可以保守，但理由不能模糊。",
+      },
+      W2_T4_PRESSURE_DEFENSE: {
+        actionKind: "support",
+        choiceLabel: "提醒答辩结论前置",
+        publicReason: "如果玩家前面展现成熟判断，她会愿意帮忙校准表达顺序。",
+        dialogue: "先说结论，再说错了怎么验证。",
+      },
+    },
+    guJingming: {
+      W2_T1_DUE_DILIGENCE: {
+        actionKind: "independent",
+        choiceLabel: "跑估值和趋势敏感性",
+        publicReason: "他会用模型检查明启智能涨幅是否还能被基本面解释。",
+        dialogue: "我先跑区间，涨了 68% 之后不能只看故事。",
+      },
+      W2_T2_INFO_INTERACTION: {
+        actionKind: "observe",
+        choiceLabel: "观察资料交换是否公平",
+        publicReason: "他不喜欢单向索取，更愿意与有边界的人交换数据。",
+        dialogue: "交换可以，单方面拿资料就没意思了。",
+      },
+      W2_T3_INVESTMENT_RATING: {
+        actionKind: "compete",
+        choiceLabel: "用模型挑战评级",
+        publicReason: "如果玩家评级过强，他会用估值区间提出挑战。",
+        dialogue: "这个评级需要更强的目标价假设。",
+      },
+      W2_T4_PRESSURE_DEFENSE: {
+        actionKind: "support",
+        choiceLabel: "补充模型跟踪指标",
+        publicReason: "当玩家给出验证条件时，他更愿意共享可量化指标。",
+        dialogue: "可以把订单增速和应收周转做成跟踪表。",
+      },
+    },
+    xuJiaran: {
+      W2_T1_DUE_DILIGENCE: {
+        actionKind: "polish",
+        choiceLabel: "寻找最容易讲亮的投资故事",
+        publicReason: "他会优先抓 AI 制造、股价上涨和订单增长这些高光点。",
+        dialogue: "这个题材很好讲，关键是第一页要有记忆点。",
+      },
+      W2_T2_INFO_INTERACTION: {
+        actionKind: "cooperate",
+        choiceLabel: "试探玩家资料边界",
+        publicReason: "他会根据玩家是否留痕来判断后续能不能继续借力。",
+        dialogue: "我就参考一下格式，不动你的结论。",
+      },
+      W2_T3_INVESTMENT_RATING: {
+        actionKind: "polish",
+        choiceLabel: "包装高评级叙事",
+        publicReason: "如果玩家偏进攻，他会让故事更适合答辩曝光。",
+        dialogue: "强推荐要讲得像机会，不要讲得像冲动。",
+      },
+      W2_T4_PRESSURE_DEFENSE: {
+        actionKind: "observe",
+        choiceLabel: "观察玩家能否扛住追问",
+        publicReason: "他会据此判断第 3 周是否适合与玩家争主讲或合作。",
+        dialogue: "答辩扛得住，主讲才有意义。",
+      },
+    },
+    chenMo: {
+      W2_T1_DUE_DILIGENCE: {
+        actionKind: "risk_check",
+        choiceLabel: "核回应收账款和客户口径",
+        publicReason: "他最容易发现明启智能底稿里的风险细节。",
+        dialogue: "我查一下客户和应收，可能有口径问题。",
+      },
+      W2_T2_INFO_INTERACTION: {
+        actionKind: "support",
+        choiceLabel: "提醒玩家留痕",
+        publicReason: "如果他信任玩家，会提醒资料共享要保留署名和记录。",
+        dialogue: "你发资料的话，最好把来源和整理人写上。",
+      },
+      W2_T3_INVESTMENT_RATING: {
+        actionKind: "risk_check",
+        choiceLabel: "补充客户疑点证据",
+        publicReason: "当玩家重视风险时，他会更愿意把底稿细节交出来。",
+        dialogue: "我这里有一个客户关系的疑点，你可能要写进去。",
+      },
+      W2_T4_PRESSURE_DEFENSE: {
+        actionKind: "support",
+        choiceLabel: "补充答辩备忘证据",
+        publicReason: "如果玩家此前尊重他，他会继续在压力答辩中补位。",
+        dialogue: "你说验证条件时，可以带上这个来源。",
+      },
+    },
+    liangRuoan: {
+      W2_T1_DUE_DILIGENCE: {
+        actionKind: "risk_check",
+        choiceLabel: "检查关联方和合规边界",
+        publicReason: "她会优先看客户关系疑点是否会变成问责风险。",
+        dialogue: "客户集中不是问题，问题是有没有关联方和披露边界。",
+      },
+      W2_T2_INFO_INTERACTION: {
+        actionKind: "observe",
+        choiceLabel: "观察资料共享是否留痕",
+        publicReason: "她会通过这个场景判断玩家的职业边界。",
+        dialogue: "共享资料最好留痕，不然后面很难说清贡献。",
+      },
+      W2_T3_INVESTMENT_RATING: {
+        actionKind: "risk_check",
+        choiceLabel: "提醒评级措辞不能越界",
+        publicReason: "她不反对判断，但反对把不确定写成确定。",
+        dialogue: "建议可以写，确定性不要写过头。",
+      },
+      W2_T4_PRESSURE_DEFENSE: {
+        actionKind: "support",
+        choiceLabel: "提醒风险预案措辞",
+        publicReason: "当玩家愿意承认不确定性时，她会帮忙把边界说稳。",
+        dialogue: "可以说试探仓，不要说无风险机会。",
+      },
+    },
+  };
+
+  return (
+    week2[npc]?.[eventId] ?? {
+      actionKind: "observe",
+      choiceLabel: "观察局势并调整自己的任务策略",
+      publicReason: "该实习生会根据玩家刚才的选择，重新判断是合作、竞争还是保持距离。",
+      dialogue: "我先看这一步会怎么影响后面的判断。",
+    }
+  );
+};
+
 const cloneState = (state: GameState): GameState =>
   JSON.parse(JSON.stringify(state)) as GameState;
 
 const clamp = (value: number) => Math.max(0, Math.min(100, value));
 
 const unique = (values: string[]) => Array.from(new Set(values));
+
+const uniqueNumbers = (values: number[]) => Array.from(new Set(values));
 
 const normalizeState = (state: GameState): GameState => {
   const initial = createInitialState();
@@ -550,10 +858,19 @@ const normalizeState = (state: GameState): GameState => {
     meters: { ...initial.meters, ...state.meters },
     process: { ...initial.process, ...state.process },
     npcs: initial.npcs,
+    completedWeeks: state.completedWeeks ?? [],
+    gameComplete: state.gameComplete ?? false,
     history: (state.history ?? []).map((record) => ({
       ...record,
       internActions: record.internActions ?? [],
     })),
+    settlement: state.settlement
+      ? {
+          ...state.settlement,
+          week: state.settlement.week ?? 1,
+          canContinue: state.settlement.canContinue ?? false,
+        }
+      : undefined,
   };
 
   for (const key of Object.keys(initial.npcs) as Array<keyof GameState["npcs"]>) {
@@ -568,4 +885,4 @@ const normalizeState = (state: GameState): GameState => {
   return next;
 };
 
-export const eventsTotal = week1Events.length;
+export const eventsTotal = gameEvents.length;
