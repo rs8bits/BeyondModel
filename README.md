@@ -6,6 +6,7 @@ AI 模拟职场生存游戏。当前版本完成第一周可玩纵切，采用�
 
 ```bash
 python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 npm install
 npm run dev
 ```
@@ -15,6 +16,30 @@ npm run dev
 ```text
 http://127.0.0.1:5173/
 ```
+
+## DeepSeek 实习生代理
+
+前端不会直接保存或暴露 API Key。需要真实 LLM 实习生行动时，在本地创建 `.env.local`：
+
+```bash
+DEEPSEEK_API_KEY=your_deepseek_api_key_here
+DEEPSEEK_MODEL=deepseek-v4-flash
+DEEPSEEK_CHAT_URL=https://api.deepseek.com/chat/completions
+```
+
+然后启动代理：
+
+```bash
+npm run llm:proxy
+```
+
+代理地址：
+
+```text
+http://127.0.0.1:8787/health
+```
+
+如果代理未启动或 DeepSeek 暂时不可用，游戏会使用本地 mock 实习生行动，规则结算不受影响。
 
 ## 当前内容
 
@@ -26,10 +51,12 @@ http://127.0.0.1:5173/
 - 第 1 周结算；
 - 能力、导师评价、NPC 好感、Offer 进度、风险警戒、压力与过程指标；
 - 本地存档与重新开始。
+- 每名实习生的提示词摘要；
+- LLM/mock 实习生行动、公开理由、对话、合作概率和记忆调用。
 
 ## 当前边界
 
 - 当前版本为前端规则纵切；
-- DeepSeek 接入暂未启用；
-- 规则引擎固定裁决，LLM 后续只能提交行动或生成表达，不直接改分；
+- DeepSeek 通过本地代理启用；
+- 规则引擎固定裁决，LLM 只能提交行动或生成表达，不直接改分；
 - 第二至第四周内容尚未导入。

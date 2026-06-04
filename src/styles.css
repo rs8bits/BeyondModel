@@ -369,6 +369,80 @@ h2 {
   font-size: 0.8rem;
 }
 
+.npc-row small {
+  color: #d9bd83;
+  line-height: 1.45;
+}
+
+.action-list,
+.prompt-list {
+  display: grid;
+  gap: 10px;
+}
+
+.action-row {
+  display: grid;
+  gap: 9px;
+  padding: 11px;
+  border: 2px solid #625136;
+  background: #17130f;
+}
+
+.action-head,
+.action-choice {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.action-head strong {
+  color: var(--green);
+}
+
+.action-head span,
+.action-choice em,
+.action-row small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-style: normal;
+}
+
+.action-choice span {
+  color: var(--cyan);
+}
+
+.action-row p {
+  color: #efd7a4;
+  line-height: 1.65;
+}
+
+.action-row blockquote {
+  margin: 0;
+  padding: 8px;
+  border-left: 4px solid var(--green);
+  background: #111512;
+  color: #cfead5;
+  line-height: 1.55;
+}
+
+.prompt-list details {
+  border: 2px solid #625136;
+  background: #17130f;
+  padding: 8px;
+}
+
+.prompt-list summary {
+  color: var(--green);
+  cursor: pointer;
+}
+
+.prompt-list p {
+  margin-top: 8px;
+  color: #e5c993;
+  line-height: 1.6;
+}
+
 .bottom-log {
   margin-top: 16px;
 }

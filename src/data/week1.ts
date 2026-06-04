@@ -27,6 +27,13 @@ export const week1Events: GameEvent[] = [
           { target: "process.presence", delta: 5 },
         ],
         flags: ["jiang_notes_player_showmanship", "xu_jiaran_sees_player_as_rival"],
+        npcInteractions: [
+          {
+            npc: "xuJiaran",
+            type: "compete",
+            memory: "玩家第一天用履历和奖项建立存在感，许嘉然把玩家视为展示路线竞争者。",
+          },
+        ],
         memories: [
           "许嘉然把你视为同类竞争者，后续更可能靠近，也更可能正面争曝光。",
           "江晚晴认为你有展示欲，第三周如果继续抢主讲会额外扣团队适配。",
@@ -83,6 +90,13 @@ export const week1Events: GameEvent[] = [
           { target: "process.reportCompleteness", delta: 3 },
         ],
         flags: ["chen_mo_first_connection"],
+        npcInteractions: [
+          {
+            npc: "chenMo",
+            type: "cooperate",
+            memory: "玩家第一天主动和陈默建立连接，并尊重他的资料整理能力。",
+          },
+        ],
         memories: [
           "陈默记得你第一天没有利用他的资料，而是先问他怎么看产业链风险。",
         ],
@@ -176,11 +190,72 @@ export const week1Events: GameEvent[] = [
           { target: "meters.riskAlert", delta: 8 },
         ],
         flags: ["report_route_showcase_packaging"],
+        npcInteractions: [
+          {
+            npc: "xuJiaran",
+            type: "cooperate",
+            memory: "玩家采用展示包装路线，并接受许嘉然的排版和叙事建议。",
+          },
+        ],
         memories: [
           "许嘉然更愿意靠近你，但林澈对你的内容厚度产生怀疑。",
         ],
         futureHooks: ["W3_SHOWCASE_ROUTE_DOUBLE_PENALTY"],
         routeTags: ["showcase"],
+      },
+      {
+        id: "W1_T2_G",
+        label: "邀请沈知意一起校准报告结构",
+        tone: "把框架拿给最稳的人看，换取结构上的合作。",
+        immediateText:
+          "沈知意没有替你写结论，但帮你指出了两个层级混在一起的问题。她记住了你愿意接受专业建议，而不是只想自己出风头。",
+        effects: [
+          { target: "npcs.shenZhiyi.affinity", delta: 6 },
+          { target: "abilities.research", delta: 3 },
+          { target: "process.reportQuality", delta: 6 },
+          { target: "meters.linCheTrust", delta: 3 },
+          { target: "meters.pressure", delta: 3 },
+        ],
+        flags: ["shen_zhiyi_structure_collab"],
+        npcInteractions: [
+          {
+            npc: "shenZhiyi",
+            type: "cooperate",
+            memory: "玩家邀请沈知意校准报告结构，并采纳了她对假设层级的提醒。",
+          },
+        ],
+        memories: [
+          "沈知意记得你尊重结构建议。后续如果你报告路线清楚，她更可能主动提醒漏洞。",
+        ],
+        futureHooks: ["W2_SHEN_ZHIYI_STRUCTURE_SUPPORT"],
+        routeTags: ["research", "team"],
+      },
+      {
+        id: "W1_T2_H",
+        label: "和顾景明交换公开数据口径",
+        tone: "不交底私有判断，只交换公开数据和估值口径。",
+        immediateText:
+          "顾景明接受了这个边界。他给你看了一个粗略敏感性表，你也把公开产业链口径发给了他。合作没有失控，反而让你更稳。",
+        effects: [
+          { target: "npcs.guJingming.affinity", delta: 5 },
+          { target: "abilities.trading", delta: 3 },
+          { target: "process.valuationConfidence", delta: 7 },
+          { target: "abilities.workplaceJudgment", delta: 3 },
+          { target: "meters.teammateTrust", delta: 2 },
+        ],
+        flags: ["gu_jingming_public_data_exchange"],
+        npcInteractions: [
+          {
+            npc: "guJingming",
+            type: "cooperate",
+            memory: "玩家和顾景明只交换公开数据口径，既合作又保留边界。",
+          },
+        ],
+        memories: [
+          "顾景明记得你尊重数据交换边界。后续他更可能主动共享模型区间。",
+        ],
+        futureHooks: ["W2_GU_JINGMING_MODEL_SHARE"],
+        routeTags: ["trading", "team"],
       },
       {
         id: "W1_T2_E",
@@ -327,11 +402,46 @@ export const week1Events: GameEvent[] = [
           { target: "meters.pressure", delta: 8 },
         ],
         flags: ["chen_mo_helped_data_check"],
+        npcInteractions: [
+          {
+            npc: "chenMo",
+            type: "cooperate",
+            memory: "玩家在资料冲突时找陈默共同核对，没有把风险问题甩给他。",
+          },
+        ],
         memories: [
           "陈默记得你愿意共同核验资料。第 2 周风险识别、第 3 周互助和第 4 周答辩都有潜在回报。",
         ],
         futureHooks: ["W2_CHEN_MO_RISK_SUPPORT", "W3_TEAMMATE_SUPPORT"],
         routeTags: ["team", "risk"],
+      },
+      {
+        id: "W1_T3_F",
+        label: "请梁若安确认引用边界",
+        tone: "把数据冲突当成合规和责任边界问题处理。",
+        immediateText:
+          "梁若安帮你把“市场空间”改成“在该口径下的可比市场规模”。少了一点冲击力，多了一层职业安全垫。",
+        effects: [
+          { target: "npcs.liangRuoan.affinity", delta: 6 },
+          { target: "abilities.riskControl", delta: 4 },
+          { target: "abilities.professionalEthics", delta: 3 },
+          { target: "meters.riskAlert", delta: -5 },
+          { target: "process.riskListQuality", delta: 6 },
+          { target: "process.presentationReadiness", delta: -2 },
+        ],
+        flags: ["liang_ruoan_compliance_boundary"],
+        npcInteractions: [
+          {
+            npc: "liangRuoan",
+            type: "cooperate",
+            memory: "玩家请梁若安确认引用边界，并愿意牺牲一点表达冲击力换取合规稳健。",
+          },
+        ],
+        memories: [
+          "梁若安记得你愿意守边界。后续她更可能主动提醒合规措辞。",
+        ],
+        futureHooks: ["W2_LIANG_RUOAN_COMPLIANCE_SUPPORT"],
+        routeTags: ["risk", "team"],
       },
     ],
   },
@@ -361,6 +471,13 @@ export const week1Events: GameEvent[] = [
           { target: "process.presentationReadiness", delta: 4 },
         ],
         flags: ["w1_report_clear_and_risky"],
+        npcInteractions: [
+          {
+            npc: "shenZhiyi",
+            type: "support",
+            memory: "玩家晨会结论清楚且风险明确，沈知意认为这是可尊重的研究表达。",
+          },
+        ],
         memories: [
           "沈知意开始重视你，后续可能形成专业竞争关系。",
         ],
@@ -399,6 +516,13 @@ export const week1Events: GameEvent[] = [
           { target: "meters.riskAlert", delta: 5 },
         ],
         flags: ["w1_report_smooth_but_thin"],
+        npcInteractions: [
+          {
+            npc: "xuJiaran",
+            type: "support",
+            memory: "玩家晨会表达流畅，许嘉然认可玩家的展示能力。",
+          },
+        ],
         memories: [
           "许嘉然认可你的展示能力；导师则开始怀疑内容厚度。",
         ],
@@ -419,6 +543,13 @@ export const week1Events: GameEvent[] = [
           { target: "meters.riskAlert", delta: -4 },
         ],
         flags: ["w1_admitted_uncertainty_with_plan"],
+        npcInteractions: [
+          {
+            npc: "liangRuoan",
+            type: "support",
+            memory: "玩家在晨会承认不确定并给出验证路径，梁若安认为玩家有边界感。",
+          },
+        ],
         memories: [
           "江晚晴认为你成熟稳定。第 3 周小组冲突时，如果选择协调会额外加分。",
         ],

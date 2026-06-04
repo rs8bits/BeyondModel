@@ -10,14 +10,19 @@ import {
   loadState,
   meterLabels,
   processLabels,
+  replaceLastInternActions,
   saveState,
 } from "./game/engine";
+import { requestDeepSeekInternActions } from "./game/llmClient";
+import { internProfiles } from "./data/interns";
 import type {
   Choice,
   ChoiceRecord,
   GameEvent,
   GameState,
+  InternAction,
   NumericEffect,
+  NpcKey,
   Settlement,
 } from "./game/types";
 
@@ -33,7 +38,18 @@ export const App = () => {
   const routePreview = state.settlement?.routeName ?? "形成中";
 
   const handleChoice = (choice: Choice) => {
-    setState((current) => choose(current, choice));
+    setState((current) => {
+      const event = getCurrentEvent(current);
+      const next = choose(current, choice);
+
+      void requestDeepSeekInternActions(next, event, choice).then((actions) => {
+        if (actions?.length) {
+          setState((latest) => replaceLastInternActions(latest, actions));
+        }
+      });
+
+      return next;
+    });
   };
 
   const handleRestart = () => {
@@ -103,6 +119,9 @@ export const App = () => {
           )}
 
           {lastRecord && <FeedbackPanel record={lastRecord} />}
+          {lastRecord?.internActions.length ? (
+            <InternActionsPanel actions={lastRecord.internActions} />
+          ) : null}
         </section>
 
         <aside className="right-column">
@@ -126,10 +145,15 @@ export const App = () => {
                     <span>{npc.archetype}</span>
                   </div>
                   <PixelBar value={npc.affinity} label="好感" />
+                  <small>
+                    记忆 {npc.memories.length} 条 / 合作倾向 {npc.cooperationBias}
+                  </small>
                 </article>
               ))}
             </div>
           </Panel>
+
+          <PromptSummaryPanel />
         </aside>
       </div>
 
@@ -212,6 +236,45 @@ const FeedbackPanel = ({ record }: { record: ChoiceRecord }) => (
           ))}
         </div>
       )}
+    </div>
+  </Panel>
+);
+
+const InternActionsPanel = ({ actions }: { actions: InternAction[] }) => (
+  <Panel title="LLM 实习生行动">
+    <div className="action-list">
+      {actions.map((action) => (
+        <article className="action-row" key={action.npc}>
+          <div className="action-head">
+            <strong>{action.npcName}</strong>
+            <span>{action.source === "deepseek" ? "DeepSeek" : "Mock"}</span>
+          </div>
+          <div className="action-choice">
+            <span>{action.choiceLabel}</span>
+            <em>合作概率 {action.cooperationChance}%</em>
+          </div>
+          <p>{action.publicReason}</p>
+          <blockquote>{action.dialogue}</blockquote>
+          {action.memoryUsed && <small>记忆调用：{action.memoryUsed}</small>}
+        </article>
+      ))}
+    </div>
+  </Panel>
+);
+
+const PromptSummaryPanel = () => (
+  <Panel title="实习生提示词摘要">
+    <div className="prompt-list">
+      {(Object.keys(internProfiles) as NpcKey[]).map((key) => {
+        const profile = internProfiles[key];
+        return (
+          <details key={key}>
+            <summary>{profile.name}</summary>
+            <p>{profile.personality}</p>
+            <p>{profile.communicationStyle}</p>
+          </details>
+        );
+      })}
     </div>
   </Panel>
 );

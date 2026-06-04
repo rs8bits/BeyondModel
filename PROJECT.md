@@ -104,6 +104,12 @@
 - `NpcDirector`：根据角色、压力、关系和事件生成 NPC 反应；
 - `SettlementService`：周结算、最终 Offer 结算。
 
+当前实现补充：
+
+- `scripts/deepseek_proxy.py`：本地 DeepSeek 代理，负责读取 `.env.local` 并调用模型；
+- `src/data/interns.ts`：五名实习生的角色提示词、性格、风格、边界和默认行动；
+- `src/game/llmClient.ts`：前端请求本地代理，失败时保留 mock 行动。
+
 ### 内容模块
 
 - `characters`：导师、NPC、玩家默认设定；

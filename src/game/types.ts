@@ -45,6 +45,22 @@ export type RouteTag =
   | "steady"
   | "pressure";
 
+export type InteractionType =
+  | "cooperate"
+  | "support"
+  | "compete"
+  | "boundary"
+  | "ignore";
+
+export type InternActionKind =
+  | "cooperate"
+  | "support"
+  | "compete"
+  | "independent"
+  | "risk_check"
+  | "polish"
+  | "observe";
+
 export type EffectTarget =
   | `abilities.${AbilityKey}`
   | `meters.${MeterKey}`
@@ -66,6 +82,13 @@ export interface Choice {
   memories?: string[];
   futureHooks?: string[];
   routeTags?: RouteTag[];
+  npcInteractions?: NpcInteraction[];
+}
+
+export interface NpcInteraction {
+  npc: NpcKey;
+  type: InteractionType;
+  memory: string;
 }
 
 export interface GameEvent {
@@ -87,6 +110,29 @@ export interface NpcState {
   affinity: number;
   pressure: number;
   stance: string;
+  cooperationBias: number;
+  memories: InternMemory[];
+}
+
+export interface InternMemory {
+  id: string;
+  eventId: string;
+  summary: string;
+  tone: InteractionType;
+  weight: number;
+}
+
+export interface InternAction {
+  npc: NpcKey;
+  npcName: string;
+  eventId: string;
+  actionKind: InternActionKind;
+  choiceLabel: string;
+  publicReason: string;
+  dialogue: string;
+  cooperationChance: number;
+  memoryUsed?: string;
+  source: "mock" | "deepseek";
 }
 
 export interface ChoiceRecord {
@@ -99,6 +145,7 @@ export interface ChoiceRecord {
   flags: string[];
   memories: string[];
   routeTags: RouteTag[];
+  internActions: InternAction[];
 }
 
 export interface Settlement {

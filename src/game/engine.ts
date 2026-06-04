@@ -1,10 +1,14 @@
 import { week1Events } from "../data/week1";
+import { internProfiles } from "../data/interns";
 import type {
   Choice,
   ChoiceRecord,
   EffectTarget,
   GameState,
+  InternAction,
+  InteractionType,
   NumericEffect,
+  NpcInteraction,
   RouteTag,
   Settlement,
 } from "./types";
@@ -84,6 +88,8 @@ export const createInitialState = (): GameState => ({
       affinity: 20,
       pressure: 22,
       stance: "观察你的结构能力",
+      cooperationBias: 0,
+      memories: [],
     },
     guJingming: {
       name: "顾景明",
@@ -91,6 +97,8 @@ export const createInitialState = (): GameState => ({
       affinity: 20,
       pressure: 25,
       stance: "关注模型和证据",
+      cooperationBias: 0,
+      memories: [],
     },
     xuJiaran: {
       name: "许嘉然",
@@ -98,6 +106,8 @@ export const createInitialState = (): GameState => ({
       affinity: 20,
       pressure: 28,
       stance: "寻找同类或竞争者",
+      cooperationBias: 0,
+      memories: [],
     },
     chenMo: {
       name: "陈默",
@@ -105,6 +115,8 @@ export const createInitialState = (): GameState => ({
       affinity: 20,
       pressure: 20,
       stance: "默默核对底稿",
+      cooperationBias: 0,
+      memories: [],
     },
     liangRuoan: {
       name: "梁若安",
@@ -112,6 +124,8 @@ export const createInitialState = (): GameState => ({
       affinity: 20,
       pressure: 24,
       stance: "在意合规边界",
+      cooperationBias: 0,
+      memories: [],
     },
   },
   flags: [],
@@ -135,7 +149,7 @@ export const loadState = (): GameState | undefined => {
   }
 
   try {
-    return JSON.parse(raw) as GameState;
+    return normalizeState(JSON.parse(raw) as GameState);
   } catch {
     window.localStorage.removeItem(STORAGE_KEY);
     return undefined;
@@ -163,11 +177,15 @@ export const choose = (state: GameState, choice: Choice): GameState => {
     flags: choice.flags ?? [],
     memories: choice.memories ?? [],
     routeTags: choice.routeTags ?? [],
+    internActions: [],
   };
 
   for (const effect of choice.effects) {
     applyEffect(next, effect);
   }
+
+  applyNpcInteractions(next, event.id, choice.npcInteractions ?? []);
+  record.internActions = generateInternActions(next, event.id, choice);
 
   next.flags = unique([...next.flags, ...(choice.flags ?? [])]);
   next.futureHooks = unique([...next.futureHooks, ...(choice.futureHooks ?? [])]);
@@ -284,6 +302,14 @@ const settleWeek1 = (state: GameState): Settlement => {
     warnings.push("许嘉然后续更可能借用你的材料或争夺曝光");
   }
 
+  const closePartners = Object.values(state.npcs)
+    .filter((npc) => npc.affinity >= 30 || npc.cooperationBias >= 18)
+    .map((npc) => npc.name);
+
+  if (closePartners.length > 0) {
+    unlocked.push(`${closePartners.join("、")}后续更愿意合作`);
+  }
+
   if (state.meters.pressure >= 45) {
     warnings.push("压力偏高，周末需要复盘或休息修复");
   }
@@ -305,6 +331,23 @@ const settleWeek1 = (state: GameState): Settlement => {
     routeName,
     mentorReview,
   };
+};
+
+export const replaceLastInternActions = (
+  state: GameState,
+  actions: InternAction[],
+): GameState => {
+  if (!state.history.length || !actions.length) {
+    return state;
+  }
+
+  const next = cloneState(state);
+  const lastIndex = next.history.length - 1;
+  next.history[lastIndex].internActions = actions.map((action) => ({
+    ...action,
+    source: "deepseek",
+  }));
+  return next;
 };
 
 const applyEffect = (state: GameState, effect: NumericEffect) => {
@@ -334,11 +377,195 @@ const applyEffect = (state: GameState, effect: NumericEffect) => {
   }
 };
 
+const applyNpcInteractions = (
+  state: GameState,
+  eventId: string,
+  interactions: NpcInteraction[],
+) => {
+  for (const interaction of interactions) {
+    const npc = state.npcs[interaction.npc];
+    const weight = getInteractionWeight(interaction.type);
+
+    npc.cooperationBias = clamp(npc.cooperationBias + weight);
+    npc.pressure = clamp(npc.pressure + getPressureDelta(interaction.type));
+    npc.memories = [
+      ...npc.memories,
+      {
+        id: `${eventId}_${interaction.npc}_${npc.memories.length + 1}`,
+        eventId,
+        summary: interaction.memory,
+        tone: interaction.type,
+        weight,
+      },
+    ].slice(-6);
+  }
+};
+
+const generateInternActions = (
+  state: GameState,
+  eventId: string,
+  choice: Choice,
+): InternAction[] => {
+  const directInteractions = new Map(
+    (choice.npcInteractions ?? []).map((interaction) => [interaction.npc, interaction]),
+  );
+
+  return Object.entries(internProfiles).map(([npcKey, profile]) => {
+    const key = npcKey as keyof GameState["npcs"];
+    const npc = state.npcs[key];
+    const direct = directInteractions.get(key);
+    const defaultAction = profile.defaultActions[eventId];
+    const chance = getCooperationChance(npc.affinity, npc.pressure, npc.cooperationBias, npc.memories.length);
+    const latestPositiveMemory = [...npc.memories]
+      .reverse()
+      .find((memory) => memory.tone === "cooperate" || memory.tone === "support");
+
+    if (direct && (direct.type === "cooperate" || direct.type === "support")) {
+      return {
+        npc: key,
+        npcName: profile.name,
+        eventId,
+        actionKind: "cooperate",
+        choiceLabel: "接受玩家合作信号",
+        publicReason: `${profile.name}把这次互动记进了自己的判断：玩家不是只把同事当竞争对象。`,
+        dialogue: getCooperationDialogue(profile.name),
+        cooperationChance: chance,
+        memoryUsed: direct.memory,
+        source: "mock",
+      };
+    }
+
+    if (direct && direct.type === "compete") {
+      return {
+        npc: key,
+        npcName: profile.name,
+        eventId,
+        actionKind: "compete",
+        choiceLabel: "把玩家视为直接竞争者",
+        publicReason: `${profile.name}感到玩家正在争夺同一类曝光或资源，因此后续会更谨慎。`,
+        dialogue: getCompetitionDialogue(profile.name),
+        cooperationChance: chance,
+        memoryUsed: direct.memory,
+        source: "mock",
+      };
+    }
+
+    if (latestPositiveMemory && chance >= 48) {
+      return {
+        npc: key,
+        npcName: profile.name,
+        eventId,
+        actionKind: "support",
+        choiceLabel: "主动延续上次合作",
+        publicReason: `${profile.name}记得上一次被玩家尊重或合作，因此这次更愿意释放支援信号。`,
+        dialogue: getFollowupDialogue(profile.name),
+        cooperationChance: chance,
+        memoryUsed: latestPositiveMemory.summary,
+        source: "mock",
+      };
+    }
+
+    return {
+      npc: key,
+      npcName: profile.name,
+      eventId,
+      actionKind: defaultAction.actionKind,
+      choiceLabel: defaultAction.choiceLabel,
+      publicReason: defaultAction.publicReason,
+      dialogue: defaultAction.dialogue,
+      cooperationChance: chance,
+      memoryUsed: npc.memories[npc.memories.length - 1]?.summary,
+      source: "mock",
+    };
+  });
+};
+
+const getCooperationChance = (
+  affinity: number,
+  pressure: number,
+  cooperationBias: number,
+  memoryCount: number,
+) => clamp(Math.round(14 + affinity * 0.9 + cooperationBias + memoryCount * 4 - pressure * 0.22));
+
+const getInteractionWeight = (type: InteractionType) => {
+  if (type === "cooperate") return 16;
+  if (type === "support") return 12;
+  if (type === "boundary") return 5;
+  if (type === "compete") return -10;
+  return -4;
+};
+
+const getPressureDelta = (type: InteractionType) => {
+  if (type === "cooperate" || type === "support") return -2;
+  if (type === "compete") return 4;
+  return 0;
+};
+
+const getCooperationDialogue = (name: string) => {
+  const lines: Record<string, string> = {
+    沈知意: "你的结构意识不错，后面可以一起校一下假设。",
+    顾景明: "如果你愿意交换数据，我可以把模型区间给你看。",
+    许嘉然: "这个方向能讲得更亮，我们可以一起打磨一下。",
+    陈默: "我把资料口径再核一遍，有问题会提醒你。",
+    梁若安: "你愿意把边界写清楚，这一点很重要。",
+  };
+  return lines[name] ?? "这次合作我记下了。";
+};
+
+const getCompetitionDialogue = (name: string) => {
+  const lines: Record<string, string> = {
+    沈知意: "你的结论还需要更强的假设支撑。",
+    顾景明: "这个判断我会用数据再跑一遍。",
+    许嘉然: "主讲机会就看谁更能撑住场了。",
+    陈默: "我先自己核对吧。",
+    梁若安: "这个边界我暂时保留意见。",
+  };
+  return lines[name] ?? "我会保持观察。";
+};
+
+const getFollowupDialogue = (name: string) => {
+  const lines: Record<string, string> = {
+    沈知意: "上次那个框架可以继续用，但结论要更前置。",
+    顾景明: "我把新表跑出来了，你可以参考。",
+    许嘉然: "我帮你把开场压到三十秒，效果会更好。",
+    陈默: "我又查到一个口径差异，你可能会用得上。",
+    梁若安: "这句话建议换个说法，风险边界会更稳。",
+  };
+  return lines[name] ?? "我可以继续帮一点。";
+};
+
 const cloneState = (state: GameState): GameState =>
   JSON.parse(JSON.stringify(state)) as GameState;
 
 const clamp = (value: number) => Math.max(0, Math.min(100, value));
 
 const unique = (values: string[]) => Array.from(new Set(values));
+
+const normalizeState = (state: GameState): GameState => {
+  const initial = createInitialState();
+  const next = {
+    ...initial,
+    ...state,
+    abilities: { ...initial.abilities, ...state.abilities },
+    meters: { ...initial.meters, ...state.meters },
+    process: { ...initial.process, ...state.process },
+    npcs: initial.npcs,
+    history: (state.history ?? []).map((record) => ({
+      ...record,
+      internActions: record.internActions ?? [],
+    })),
+  };
+
+  for (const key of Object.keys(initial.npcs) as Array<keyof GameState["npcs"]>) {
+    next.npcs[key] = {
+      ...initial.npcs[key],
+      ...(state.npcs?.[key] ?? {}),
+      memories: state.npcs?.[key]?.memories ?? [],
+      cooperationBias: state.npcs?.[key]?.cooperationBias ?? 0,
+    };
+  }
+
+  return next;
+};
 
 export const eventsTotal = week1Events.length;

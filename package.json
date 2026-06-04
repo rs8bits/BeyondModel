@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "llm:proxy": ".venv/bin/python scripts/deepseek_proxy.py",
     "build": "tsc && vite build",
     "preview": "vite preview --host 127.0.0.1"
   },
