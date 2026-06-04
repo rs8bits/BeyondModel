@@ -45,6 +45,7 @@ export const processLabels = {
   valuationConfidence: "估值可信",
   riskListQuality: "风险清单",
   presentationReadiness: "呈现准备",
+  groupContribution: "组内贡献",
   presence: "存在感",
   creditTheftRisk: "抢功风险",
   mistakeRate: "失误率",
@@ -81,6 +82,7 @@ export const createInitialState = (): GameState => ({
     valuationConfidence: 15,
     riskListQuality: 15,
     presentationReadiness: 20,
+    groupContribution: 20,
     presence: 20,
     creditTheftRisk: 0,
     mistakeRate: 0,
@@ -317,6 +319,10 @@ export const getRouteName = (routeTags: RouteTag[]) => {
 };
 
 const settleWeek = (state: GameState, week: number): Settlement => {
+  if (week === 3) {
+    return settleWeek3(state);
+  }
+
   if (week === 2) {
     return settleWeek2(state);
   }
@@ -463,6 +469,130 @@ const settleWeek2 = (state: GameState): Settlement => {
   return {
     week: 2,
     title: "第 2 周结算",
+    rankLabel,
+    offerText,
+    unlocked,
+    warnings,
+    routeName,
+    mentorReview,
+    canContinue: true,
+  };
+};
+
+const settleWeek3 = (state: GameState): Settlement => {
+  const unlocked: string[] = [];
+  const warnings: string[] = [];
+  let rankLabel = "小组赛合格";
+  let offerText = "你完成了小组组合竞赛，导师组认为你已经能在团队任务里承担一部分真实责任。";
+
+  const teamScore =
+    state.meters.offerProgress +
+    Math.round(state.process.groupContribution * 0.28) +
+    Math.round(state.meters.teammateTrust * 0.18) +
+    Math.round(state.meters.jiangWanqingReview * 0.12) -
+    Math.round(state.meters.riskAlert * 0.18) -
+    Math.round(state.process.mistakeRate * 0.25);
+
+  if (
+    state.meters.offerProgress >= 72 &&
+    state.process.groupContribution >= 50 &&
+    state.meters.teammateTrust >= 45 &&
+    state.meters.riskAlert < 68 &&
+    !state.flags.includes("w3_team_breakdown")
+  ) {
+    rankLabel = "Offer 竞争圈";
+    offerText = "你不只是把自己的部分做完了，还让小组方案在分歧里成立。导师组开始把你放进正式竞争名单。";
+  } else if (
+    teamScore >= 72 &&
+    state.process.groupContribution >= 48 &&
+    state.meters.riskAlert < 75 &&
+    !state.flags.includes("w3_team_breakdown")
+  ) {
+    rankLabel = "强观察";
+    offerText = "你的总分还没完全锁定 Offer 竞争圈，但第三周证明了你在团队场里有价值。第 4 周仍有上桌机会。";
+  } else if (
+    state.meters.riskAlert >= 75 ||
+    state.flags.includes("w3_team_breakdown") ||
+    state.abilities.professionalEthics <= 40
+  ) {
+    rankLabel = "危险观察";
+    offerText = "小组赛暴露了风险、边界或团队适配问题。第 4 周开始前，导师组会重新评估你是否适合承担真实责任。";
+  } else if (state.meters.offerProgress < 48 || state.meters.teammateTrust < 22) {
+    rankLabel = "边缘观察";
+    offerText = "你完成了任务，但小组贡献或团队信任不够有说服力。最后一周必须拿到一次明确高光或修复。";
+  }
+
+  if (state.process.groupContribution >= 50) {
+    unlocked.push("项目承担力标签：导师认为你能承担小组任务核心部分");
+  }
+
+  if (state.meters.teammateTrust >= 55) {
+    unlocked.push("队友助攻伏笔：第 4 周可触发实习生支援");
+  }
+
+  if (state.meters.jiangWanqingReview >= 55) {
+    unlocked.push("团队适配加分：江晚晴会在最终评审中替你说一句话");
+  }
+
+  if (state.meters.zhouYuanshanAttention >= 10) {
+    unlocked.push("周远山关注：逆向或产业视角进入导师组讨论");
+  }
+
+  if (state.flags.includes("w3_credit_boundary_qna")) {
+    unlocked.push("署名边界成熟：许嘉然很难无痕借走你的贡献");
+  }
+
+  if (state.flags.includes("w3_balanced_conflict_mediation")) {
+    unlocked.push("成熟分歧处理：第 4 周可引用团队冲突处理经历");
+  }
+
+  if (state.flags.includes("w3_qna_rescue") || state.flags.includes("w3_shared_risk_answer")) {
+    unlocked.push("关键时刻靠谱：最后答辩可获得队友补位");
+  }
+
+  if (state.flags.includes("w3_aggressive_portfolio") && state.meters.riskAlert >= 60) {
+    warnings.push("进攻组合风险偏高：最终答辩必须补仓位和止损纪律");
+  }
+
+  if (state.flags.includes("w3_fought_main_speaker") && state.meters.teammateTrust < 40) {
+    warnings.push("主讲冲突未修复：团队适配评价会被压低");
+  }
+
+  if (state.flags.includes("w3_weak_risk_roadshow")) {
+    warnings.push("路演风控薄弱：林澈第 4 周会重点追问风险预案");
+  }
+
+  if (state.flags.includes("w3_team_breakdown")) {
+    warnings.push("团队拆台记录：第 4 周需要公开复盘修复");
+  }
+
+  if (state.abilities.professionalEthics <= 45) {
+    warnings.push("职业底线偏低：灰色竞争路线预警");
+  }
+
+  if (state.process.creditTheftRisk >= 15) {
+    warnings.push("抢功风险仍高：需要继续保留署名和贡献留痕");
+  }
+
+  if (state.meters.teammateTrust <= 22) {
+    warnings.push("队友信任不足：最后一周被孤立概率提高");
+  }
+
+  const routeName = getRouteName(state.routeTags);
+  const mentorReview =
+    state.meters.jiangWanqingReview >= 58 && state.meters.teammateTrust >= 55
+      ? "江晚晴认为你已经不是只会完成个人任务的人。你能处理分歧，也能让团队继续往前。"
+      : state.meters.linCheTrust >= 50 && state.abilities.riskControl >= 58
+        ? "林澈认可你的风险表达和证据链。第三周你没有为了路演好看牺牲判断边界。"
+        : state.meters.qinFangApproval >= 45 && state.abilities.trading >= 58
+          ? "秦放看到了你的进攻意识和组合执行力，但他也会看你最后一周能不能把风险补齐。"
+          : state.meters.zhouYuanshanAttention >= 10
+            ? "周远山注意到你的逆向或产业视角。这个方向有机会，但需要更强的责任纪律。"
+            : "导师组认为你通过了小组赛，但还需要在最后一周证明自己能稳定承担更高压的判断。";
+
+  return {
+    week: 3,
+    title: "第 3 周结算",
     rankLabel,
     offerText,
     unlocked,
@@ -692,12 +822,15 @@ const getFallbackInternAction = (
   publicReason: string;
   dialogue: string;
 } => {
-  const week2: Partial<Record<NpcKey, Record<string, {
+  type FallbackAction = {
     actionKind: InternActionKind;
     choiceLabel: string;
     publicReason: string;
     dialogue: string;
-  }>>> = {
+  };
+  type FallbackMap = Partial<Record<NpcKey, Record<string, FallbackAction>>>;
+
+  const week2: FallbackMap = {
     shenZhiyi: {
       W2_T1_DUE_DILIGENCE: {
         actionKind: "independent",
@@ -830,7 +963,141 @@ const getFallbackInternAction = (
     },
   };
 
+  const week3: FallbackMap = {
+    shenZhiyi: {
+      W3_T1_TEAM_ROLE: {
+        actionKind: "independent",
+        choiceLabel: "整理组合逻辑层级",
+        publicReason: "她会先判断团队是否有清晰框架，再决定支持谁主导。",
+        dialogue: "先定组合角色，再讨论哪只股票更亮。",
+      },
+      W3_T2_PORTFOLIO_STYLE: {
+        actionKind: "risk_check",
+        choiceLabel: "校准组合主线和假设",
+        publicReason: "她会检查成长、防守和弹性是否各自承担明确功能。",
+        dialogue: "平衡可以，但不能变成每个方向都沾一点。",
+      },
+      W3_T3_TEAM_CONFLICT: {
+        actionKind: "observe",
+        choiceLabel: "观察玩家如何处理分歧",
+        publicReason: "她在意玩家是解决问题，还是把分歧变成个人曝光竞争。",
+        dialogue: "冲突不是问题，问题是最后有没有形成方案。",
+      },
+      W3_T4_GROUP_ROADSHOW: {
+        actionKind: "support",
+        choiceLabel: "补充框架收束",
+        publicReason: "如果团队没有失控，她会帮忙把回答接回核心假设。",
+        dialogue: "可以回到核心仓、防守仓和弹性仓这条线。",
+      },
+    },
+    guJingming: {
+      W3_T1_TEAM_ROLE: {
+        actionKind: "independent",
+        choiceLabel: "快速跑组合情景表",
+        publicReason: "他会用收益、波动和回撤区间判断团队方案是否可执行。",
+        dialogue: "先把三种情景跑出来，别只凭叙事拍仓位。",
+      },
+      W3_T2_PORTFOLIO_STYLE: {
+        actionKind: "compete",
+        choiceLabel: "挑战仓位和模型假设",
+        publicReason: "当组合风格过于主观时，他会用数据提出挑战。",
+        dialogue: "这个权重可以，但要解释波动上限。",
+      },
+      W3_T3_TEAM_CONFLICT: {
+        actionKind: "observe",
+        choiceLabel: "等待分工稳定后补模型",
+        publicReason: "他不想在主讲冲突里消耗时间，更关心模型口径能否保住。",
+        dialogue: "你们先定谁讲，我这边模型口径不能乱改。",
+      },
+      W3_T4_GROUP_ROADSHOW: {
+        actionKind: "support",
+        choiceLabel: "补充量化跟踪指标",
+        publicReason: "如果玩家尊重模型边界，他会在问答中给出可跟踪指标。",
+        dialogue: "可以把止损线和波动区间一起说。",
+      },
+    },
+    xuJiaran: {
+      W3_T1_TEAM_ROLE: {
+        actionKind: "polish",
+        choiceLabel: "争取主讲和封面叙事",
+        publicReason: "他会优先争取路演曝光，同时寻找能帮他补内容的人。",
+        dialogue: "我来讲会顺一点，你们把材料逻辑给我就行。",
+      },
+      W3_T2_PORTFOLIO_STYLE: {
+        actionKind: "polish",
+        choiceLabel: "把组合包装成高记忆点故事",
+        publicReason: "他会偏好进攻或平衡组合，因为更容易在 10 分钟里讲亮。",
+        dialogue: "第一页必须让导师知道我们不是来凑股票的。",
+      },
+      W3_T3_TEAM_CONFLICT: {
+        actionKind: "compete",
+        choiceLabel: "试探主讲和署名边界",
+        publicReason: "他会根据玩家是否留痕判断能不能进一步争曝光。",
+        dialogue: "我讲可以，但这个开场得统一到我的节奏。",
+      },
+      W3_T4_GROUP_ROADSHOW: {
+        actionKind: "polish",
+        choiceLabel: "强化开场和转场",
+        publicReason: "如果玩家保留他的展示空间，他会更愿意配合问答节奏。",
+        dialogue: "开场我来压节奏，你把风险问答接住。",
+      },
+    },
+    chenMo: {
+      W3_T1_TEAM_ROLE: {
+        actionKind: "risk_check",
+        choiceLabel: "核对候选股票底稿风险",
+        publicReason: "他会先找数据延期、口径不一致和披露不足的问题。",
+        dialogue: "我先查底稿，有几个风险可能要提前写进去。",
+      },
+      W3_T2_PORTFOLIO_STYLE: {
+        actionKind: "risk_check",
+        choiceLabel: "提醒北辰药业数据延期",
+        publicReason: "事件驱动或逆向组合会让他更担心风险没有写进主线。",
+        dialogue: "北辰药业那个数据延期，最好别只放附录。",
+      },
+      W3_T3_TEAM_CONFLICT: {
+        actionKind: "support",
+        choiceLabel: "递交风险证据底稿",
+        publicReason: "如果玩家之前尊重他，他会把关键证据交给玩家兜底。",
+        dialogue: "这个来源你可以用，但我建议写得温和一点。",
+      },
+      W3_T4_GROUP_ROADSHOW: {
+        actionKind: "support",
+        choiceLabel: "补充风险问答证据",
+        publicReason: "当玩家给他明确分工时，他会在关键追问里补证据。",
+        dialogue: "这条风险我查过，可以回答。",
+      },
+    },
+    liangRuoan: {
+      W3_T1_TEAM_ROLE: {
+        actionKind: "risk_check",
+        choiceLabel: "检查责任边界和署名",
+        publicReason: "她会优先确保材料贡献、风险措辞和问答责任不混乱。",
+        dialogue: "分工和署名先写清楚，后面会少很多麻烦。",
+      },
+      W3_T2_PORTFOLIO_STYLE: {
+        actionKind: "risk_check",
+        choiceLabel: "审查仓位和退出纪律",
+        publicReason: "高风险组合只有在仓位、止损和退出条件清楚时才可接受。",
+        dialogue: "可以逆向，但不能没有退出纪律。",
+      },
+      W3_T3_TEAM_CONFLICT: {
+        actionKind: "support",
+        choiceLabel: "提醒风险措辞和贡献留痕",
+        publicReason: "她会支持成熟边界，而不是支持任何一方抢功。",
+        dialogue: "这句话可以写得不刺耳，但不能删掉。",
+      },
+      W3_T4_GROUP_ROADSHOW: {
+        actionKind: "support",
+        choiceLabel: "补充合规和责任边界",
+        publicReason: "当玩家没有压低风险时，她会帮忙把问答措辞说稳。",
+        dialogue: "我们建议的是纪律性仓位，不是无条件押注。",
+      },
+    },
+  };
+
   return (
+    week3[npc]?.[eventId] ??
     week2[npc]?.[eventId] ?? {
       actionKind: "observe",
       choiceLabel: "观察局势并调整自己的任务策略",

@@ -24,6 +24,7 @@ export type ProcessKey =
   | "valuationConfidence"
   | "riskListQuality"
   | "presentationReadiness"
+  | "groupContribution"
   | "presence"
   | "creditTheftRisk"
   | "mistakeRate";

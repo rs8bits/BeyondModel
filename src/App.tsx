@@ -332,12 +332,20 @@ const SettlementPanel = ({
           </button>
         ) : (
           <div className="version-end">
-            当前版本到第 {settlement.week} 周结算。下一步将进入小组组合竞赛。
+            {getVersionEndText(settlement.week)}
           </div>
         )}
       </div>
     </Panel>
   );
+};
+
+const getVersionEndText = (week: number) => {
+  if (week >= 3) {
+    return "当前版本到第 3 周结算。下一步将进入终极答辩与 Offer Night。";
+  }
+
+  return `当前版本到第 ${week} 周结算。下一步将进入小组组合竞赛。`;
 };
 
 const ResultBox = ({ title, items }: { title: string; items: string[] }) => (
