@@ -319,6 +319,10 @@ export const getRouteName = (routeTags: RouteTag[]) => {
 };
 
 const settleWeek = (state: GameState, week: number): Settlement => {
+  if (week === 4) {
+    return settleWeek4(state);
+  }
+
   if (week === 3) {
     return settleWeek3(state);
   }
@@ -599,8 +603,273 @@ const settleWeek3 = (state: GameState): Settlement => {
     warnings,
     routeName,
     mentorReview,
-    canContinue: false,
+    canContinue: true,
   };
+};
+
+const settleWeek4 = (state: GameState): Settlement => {
+  const unlocked: string[] = [];
+  const warnings: string[] = [];
+  const mentorValues = [
+    state.meters.linCheTrust,
+    state.meters.qinFangApproval,
+    state.meters.jiangWanqingReview,
+    state.meters.zhouYuanshanAttention,
+  ];
+  const mentorAverage = average(mentorValues);
+  const abilityAverage = average(Object.values(state.abilities));
+  const closePartners = Object.values(state.npcs).filter(
+    (npc) => npc.affinity >= 38 || npc.cooperationBias >= 30,
+  );
+  const teamComposite = clamp(
+    Math.round(
+      (state.meters.teammateTrust + state.process.groupContribution) / 2 +
+        closePartners.length * 3,
+    ),
+  );
+  const disciplineComposite = average([
+    state.abilities.professionalEthics,
+    state.abilities.riskControl,
+    100 - state.meters.riskAlert,
+  ]);
+  const finalScore = clamp(
+    Math.round(
+      state.meters.offerProgress * 0.45 +
+        mentorAverage * 0.25 +
+        abilityAverage * 0.1 +
+        teamComposite * 0.1 +
+        disciplineComposite * 0.1,
+    ),
+  );
+  const recognizedMentors = [
+    state.meters.linCheTrust >= 50,
+    state.meters.qinFangApproval >= 40,
+    state.meters.jiangWanqingReview >= 50,
+    state.meters.zhouYuanshanAttention >= 35,
+  ].filter(Boolean).length;
+  const hasRecommendation =
+    state.meters.linCheTrust >= 45 ||
+    state.meters.jiangWanqingReview >= 45 ||
+    state.meters.qinFangApproval >= 38;
+  let destination = getFinalDestination(state);
+
+  let endingCode: NonNullable<Settlement["endingCode"]> = "eliminated";
+  let rankLabel = "淘汰";
+  let offerText =
+    "你没有进入恒曜资本的录用名单。这不是对努力的否定，而是导师组尚未愿意把真实责任交给你。";
+
+  if (
+    state.meters.offerProgress >= 90 &&
+    state.meters.zhouYuanshanAttention >= 50 &&
+    state.meters.riskAlert < 50 &&
+    state.abilities.professionalEthics >= 70
+  ) {
+    endingCode = "special";
+    rankLabel = "特别 Offer";
+    offerText =
+      "原定名额之外，周远山追加了一个核心培养席位。你被选择，不是因为没有犯错，而是因为在压力下仍能做判断。";
+  } else if (
+    state.meters.offerProgress >= 75 &&
+    state.abilities.professionalEthics <= 35 &&
+    state.meters.riskAlert < 90
+  ) {
+    endingCode = "grey";
+    rankLabel = "灰色 Offer";
+    offerText =
+      "你拿到了 Offer，但导师组评价严重分裂。公司认可你的结果能力，也对你的边界和责任方式保持警惕。";
+  } else if (
+    finalScore >= 72 &&
+    state.meters.offerProgress >= 75 &&
+    state.meters.riskAlert < 70 &&
+    recognizedMentors >= 2
+  ) {
+    endingCode = "formal";
+    rankLabel = "正式 Offer";
+    offerText =
+      "恒曜资本愿意把真实项目交给你。四周表现已经证明，你不只会完成任务，也能承担判断和后果。";
+  } else if (
+    finalScore >= 61 &&
+    state.meters.offerProgress >= 60 &&
+    state.abilities.professionalEthics >= 45 &&
+    hasRecommendation &&
+    state.meters.riskAlert < 90
+  ) {
+    endingCode = "reserve";
+    rankLabel = "候补 Offer";
+    offerText =
+      "你没有直接进入正式名单，但导师组愿意给你一次两周补充考核。完成后仍可转为正式入职。";
+  } else if (
+    finalScore >= 50 &&
+    state.meters.offerProgress >= 48 &&
+    state.abilities.professionalEthics >= 60 &&
+    hasRecommendation &&
+    state.meters.riskAlert < 90
+  ) {
+    endingCode = "recommended";
+    rankLabel = "未获 Offer，获得推荐";
+    offerText =
+      "恒曜资本没有录用你，但导师愿意为你的能力和职业底线背书。你获得了一封指向更合适成长环境的推荐信。";
+  }
+
+  if (endingCode === "reserve") {
+    destination = `附加考核：${destination}`;
+  } else if (endingCode === "recommended") {
+    destination = getExternalRecommendation(state);
+  } else if (endingCode === "eliminated") {
+    destination = "未录用";
+  }
+
+  if (closePartners.length > 0) {
+    unlocked.push(`${closePartners.map((npc) => npc.name).join("、")}在最终评审中提供了支援`);
+  }
+
+  if (recognizedMentors >= 2) {
+    unlocked.push(`${recognizedMentors} 名导师形成明确认可`);
+  }
+
+  if (state.flags.includes("w4_complete_defense")) {
+    unlocked.push("完整责任答辩：反证、执行和团队沟通均可追问");
+  }
+
+  if (
+    state.flags.includes("w4_mqai_disciplined_core") &&
+    state.flags.includes("w2_finance_customer_risk_checked")
+  ) {
+    unlocked.push("明启智能研究闭环：第 2 周风险核验在最终建议中兑现");
+  }
+
+  if (
+    state.flags.includes("w4_bcpt_light_event_strategy") &&
+    (state.flags.includes("w3_risk_written_mainline") ||
+      state.flags.includes("w3_balanced_conflict_mediation"))
+  ) {
+    unlocked.push("北辰药业风险闭环：第 3 周的风险处理支撑了轻仓事件策略");
+  }
+
+  if (endingCode === "special") {
+    unlocked.push("第 2 部高层观察机会");
+    warnings.push("核心培养名单压力更高，正式入职后的任务难度上升");
+  }
+
+  if (endingCode === "reserve") {
+    warnings.push("需要完成两周附加任务才能转为正式入职");
+  }
+
+  if (endingCode === "grey") {
+    warnings.push("晋升可能更快，但背锅、违规和被清退风险显著提高");
+  }
+
+  if (endingCode === "eliminated" && state.meters.riskAlert >= 90) {
+    warnings.push("风险警戒达到淘汰线，导师组认为当前判断方式不可托付");
+  }
+
+  if (state.flags.includes("w4_report_hidden_downside")) {
+    warnings.push("最终报告弱化不利信息，职业声誉存在长期隐患");
+  }
+
+  if (state.flags.includes("w4_shifted_blame")) {
+    warnings.push("终极答辩出现责任切割，队友和导师信任受到严重损害");
+  }
+
+  if (state.abilities.professionalEthics < 45) {
+    warnings.push("职业底线偏低，后续高风险任务更容易触发问责");
+  }
+
+  const routeName = getRouteName(state.routeTags);
+  const mentorReview = getFinalMentorReview(state, endingCode);
+
+  return {
+    week: 4,
+    title: "Offer Night",
+    rankLabel,
+    offerText,
+    unlocked,
+    warnings,
+    routeName,
+    mentorReview,
+    canContinue: false,
+    finalScore,
+    destination,
+    endingCode,
+  };
+};
+
+const getFinalDestination = (state: GameState) => {
+  if (state.flags.includes("w4_identity_research")) {
+    return "曜石成长组";
+  }
+
+  if (state.flags.includes("w4_identity_trading")) {
+    return "烈风交易组";
+  }
+
+  if (state.flags.includes("w4_identity_team")) {
+    return "远山产业组 / 项目管理线";
+  }
+
+  if (state.flags.includes("w4_identity_risk_judgment")) {
+    return "风险研究与特别项目";
+  }
+
+  if (state.flags.includes("w4_identity_grey_winner")) {
+    return "高风险特别项目";
+  }
+
+  const mentorDestinations = [
+    [state.meters.linCheTrust, "曜石成长组"],
+    [state.meters.qinFangApproval, "烈风交易组"],
+    [state.meters.jiangWanqingReview, "远山产业组"],
+    [state.meters.zhouYuanshanAttention, "新人轮岗计划"],
+  ] as const;
+
+  return mentorDestinations.reduce((best, current) =>
+    current[0] > best[0] ? current : best,
+  )[1];
+};
+
+const getExternalRecommendation = (state: GameState) => {
+  if (state.flags.includes("w4_identity_trading")) {
+    return "外部推荐：交易执行与量化研究岗位";
+  }
+
+  if (state.flags.includes("w4_identity_team")) {
+    return "外部推荐：产业研究与项目管理岗位";
+  }
+
+  if (state.flags.includes("w4_identity_risk_judgment")) {
+    return "外部推荐：风险研究与合规投资岗位";
+  }
+
+  return "外部推荐：研究与成长型投资机构";
+};
+
+const getFinalMentorReview = (
+  state: GameState,
+  endingCode: NonNullable<Settlement["endingCode"]>,
+) => {
+  if (endingCode === "special") {
+    return "周远山：我们不是因为你没有犯错才选择你，而是因为你在压力下仍然能做判断。";
+  }
+
+  if (endingCode === "grey") {
+    return "江晚晴：你很聪明，也很会赢。但我不确定你是否知道边界在哪里。";
+  }
+
+  if (endingCode === "recommended") {
+    return "林澈：你不一定适合恒曜资本，但你不是没有能力。你需要一个更适合自己成长节奏的起点。";
+  }
+
+  if (endingCode === "eliminated") {
+    return state.abilities.professionalEthics < 45 || state.meters.riskAlert >= 90
+      ? "江晚晴：能力可以继续训练，但责任边界不能等到出事以后再学习。"
+      : "林澈：你还没有形成稳定、可承担的判断方式。先把这一点练出来，再谈下一张桌子。";
+  }
+
+  if (state.meters.linCheTrust >= state.meters.qinFangApproval) {
+    return "林澈：你的答案不是每次都最漂亮，但已经开始像一个能被追问、也能被托付的投资判断。";
+  }
+
+  return "秦放：你知道什么时候出手，也开始知道什么时候必须退出。这比单纯看对一次更重要。";
 };
 
 export const replaceInternActionsForChoice = (
@@ -1096,7 +1365,141 @@ const getFallbackInternAction = (
     },
   };
 
+  const week4: FallbackMap = {
+    shenZhiyi: {
+      W4_T1_FINAL_STOCK: {
+        actionKind: "risk_check",
+        choiceLabel: "检查最终股票与既有研究是否一致",
+        publicReason: "她会判断玩家是否真正延续了前三周的研究框架。",
+        dialogue: "最后一只股票不必最热，但逻辑必须能被反证。",
+      },
+      W4_T2_FINAL_REPORT: {
+        actionKind: "support",
+        choiceLabel: "提醒报告结论与假设层级",
+        publicReason: "关系较好时，她会指出最终报告中最容易被追问的结构漏洞。",
+        dialogue: "核心结论再前置，失败条件不要藏在最后。",
+      },
+      W4_T3_FINAL_DEFENSE: {
+        actionKind: "observe",
+        choiceLabel: "观察玩家能否承担自己的假设",
+        publicReason: "她在意玩家是否会因为导师压力而改变判断标准。",
+        dialogue: "可以修正观点，但不能因为表情改口。",
+      },
+      W4_T4_CAREER_POSITION: {
+        actionKind: "support",
+        choiceLabel: "为研究承担力提供旁证",
+        publicReason: "若玩家长期保持严谨，她会认可玩家能把框架转成判断。",
+        dialogue: "你的优势不是材料多，是知道哪些假设最重要。",
+      },
+    },
+    guJingming: {
+      W4_T1_FINAL_STOCK: {
+        actionKind: "independent",
+        choiceLabel: "重跑最终股票情景区间",
+        publicReason: "他会检查玩家的目标价、仓位和波动假设是否自洽。",
+        dialogue: "最后再跑一次区间，别让结论超过模型能解释的范围。",
+      },
+      W4_T2_FINAL_REPORT: {
+        actionKind: "support",
+        choiceLabel: "共享可跟踪执行指标",
+        publicReason: "玩家尊重数据边界时，他会补充进场和退出信号。",
+        dialogue: "我把触发条件整理成表，你可以放进答辩页。",
+      },
+      W4_T3_FINAL_DEFENSE: {
+        actionKind: "risk_check",
+        choiceLabel: "检验替代进场策略",
+        publicReason: "他会关注玩家是否准备了不回调和快速上涨两种情景。",
+        dialogue: "不回调不是只能追，可以拆单或等第二个信号。",
+      },
+      W4_T4_CAREER_POSITION: {
+        actionKind: "support",
+        choiceLabel: "认可可执行交易能力",
+        publicReason: "如果玩家长期公平交换数据，他会为交易路线提供旁证。",
+        dialogue: "至少你的观点能落到指标和仓位上。",
+      },
+    },
+    xuJiaran: {
+      W4_T1_FINAL_STOCK: {
+        actionKind: "polish",
+        choiceLabel: "寻找最终股票的记忆点",
+        publicReason: "他会快速判断哪一句话最适合成为答辩开场。",
+        dialogue: "股票可以不性感，但第一句话一定要让人记住。",
+      },
+      W4_T2_FINAL_REPORT: {
+        actionKind: "polish",
+        choiceLabel: "压缩最终路演开场",
+        publicReason: "若玩家此前保留他的贡献，他会认真帮助打磨表达。",
+        dialogue: "四十秒说完结论，后面再讲证据和风险。",
+      },
+      W4_T3_FINAL_DEFENSE: {
+        actionKind: "observe",
+        choiceLabel: "观察玩家能否在高压下保持节奏",
+        publicReason: "他会据此判断玩家的高光是否只来自准备充分的场景。",
+        dialogue: "这次没有脚本，得看你能不能把问题接回来。",
+      },
+      W4_T4_CAREER_POSITION: {
+        actionKind: "support",
+        choiceLabel: "为表达和团队高光提供旁证",
+        publicReason: "玩家与他边界清楚且合作稳定时，他愿意承认玩家的关键贡献。",
+        dialogue: "他不是最会抢话的人，但知道什么时候该接住场。",
+      },
+    },
+    chenMo: {
+      W4_T1_FINAL_STOCK: {
+        actionKind: "risk_check",
+        choiceLabel: "补充最终股票风险底稿",
+        publicReason: "他会检查玩家是否真正使用了前三周发现的风险证据。",
+        dialogue: "我又核了一遍，这里有一条风险最好写进正文。",
+      },
+      W4_T2_FINAL_REPORT: {
+        actionKind: "support",
+        choiceLabel: "提供关键风险来源",
+        publicReason: "当玩家持续尊重他的发现时，他会主动提供最后一条证据。",
+        dialogue: "这个来源可以支撑你的失败情景。",
+      },
+      W4_T3_FINAL_DEFENSE: {
+        actionKind: "support",
+        choiceLabel: "在风险追问时补充证据",
+        publicReason: "高信任关系会让他在玩家被追问时主动补位。",
+        dialogue: "这条我查过，原始披露和我们的判断一致。",
+      },
+      W4_T4_CAREER_POSITION: {
+        actionKind: "support",
+        choiceLabel: "证明玩家会让细节贡献被看见",
+        publicReason: "如果玩家没有吞掉他的贡献，他会为团队路线提供最可信的旁证。",
+        dialogue: "他会听完风险，也会把做底稿的人写进分工里。",
+      },
+    },
+    liangRuoan: {
+      W4_T1_FINAL_STOCK: {
+        actionKind: "risk_check",
+        choiceLabel: "审查最终建议责任边界",
+        publicReason: "她会检查评级、仓位和风险表述是否超过证据。",
+        dialogue: "建议可以坚定，但不能把不确定写成承诺。",
+      },
+      W4_T2_FINAL_REPORT: {
+        actionKind: "support",
+        choiceLabel: "校准风险和合规措辞",
+        publicReason: "玩家长期守住边界时，她会帮助把风险说清楚而不削弱结论。",
+        dialogue: "这句话换一下，既不回避风险，也不会显得没有判断。",
+      },
+      W4_T3_FINAL_DEFENSE: {
+        actionKind: "observe",
+        choiceLabel: "判断玩家是否愿意为错误负责",
+        publicReason: "她会特别注意玩家是否甩锅、隐瞒或切割责任。",
+        dialogue: "错误可以解释，责任不能转给别人。",
+      },
+      W4_T4_CAREER_POSITION: {
+        actionKind: "support",
+        choiceLabel: "为职业边界提供旁证",
+        publicReason: "若玩家长期留痕并尊重风险，她会认可玩家值得被托付。",
+        dialogue: "他的判断有边界，而且知道边界为什么存在。",
+      },
+    },
+  };
+
   return (
+    week4[npc]?.[eventId] ??
     week3[npc]?.[eventId] ??
     week2[npc]?.[eventId] ?? {
       actionKind: "observe",
@@ -1111,6 +1514,11 @@ const cloneState = (state: GameState): GameState =>
   JSON.parse(JSON.stringify(state)) as GameState;
 
 const clamp = (value: number) => Math.max(0, Math.min(100, value));
+
+const average = (values: number[]) =>
+  values.length
+    ? values.reduce((total, value) => total + value, 0) / values.length
+    : 0;
 
 const unique = (values: string[]) => Array.from(new Set(values));
 

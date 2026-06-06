@@ -316,7 +316,18 @@ const SettlementPanel = ({
         <p>{settlement.offerText}</p>
         <p>{settlement.mentorReview}</p>
         <div className="settlement-grid">
-          <ResultBox title="当前路线" items={[settlement.routeName]} />
+          <ResultBox
+            title={settlement.week === 4 ? "最终评估" : "当前路线"}
+            items={[
+              settlement.routeName,
+              ...(settlement.finalScore !== undefined
+                ? [`综合评分 ${settlement.finalScore}`]
+                : []),
+              ...(settlement.destination
+                ? [`职业去向：${settlement.destination}`]
+                : []),
+            ]}
+          />
           <ResultBox
             title="解锁"
             items={settlement.unlocked.length ? settlement.unlocked : ["暂无额外解锁"]}
@@ -341,6 +352,10 @@ const SettlementPanel = ({
 };
 
 const getVersionEndText = (week: number) => {
+  if (week >= 4) {
+    return "本局已完成。你可以重新开始，尝试不同成长线与 Offer 结局。";
+  }
+
   if (week >= 3) {
     return "当前版本到第 3 周结算。下一步将进入终极答辩与 Offer Night。";
   }

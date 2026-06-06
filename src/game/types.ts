@@ -159,6 +159,15 @@ export interface Settlement {
   routeName: string;
   mentorReview: string;
   canContinue: boolean;
+  finalScore?: number;
+  destination?: string;
+  endingCode?:
+    | "formal"
+    | "reserve"
+    | "special"
+    | "recommended"
+    | "eliminated"
+    | "grey";
 }
 
 export interface GameState {

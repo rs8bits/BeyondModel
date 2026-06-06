@@ -1,7 +1,7 @@
 # 《恒曜资本：Offer 之后》项目说明
 
 创建日期：2026-06-04  
-当前阶段：前三周可玩纵切已完成，准备进入第 4 周终极答辩
+当前阶段：四周实习主线与 Offer Night 已完成，进入平衡与测试阶段
 协作约定：本项目不调用 Claude Code，由 Codex 负责方案、实现、审查与测试。
 
 ## 1. 项目定位
@@ -108,7 +108,7 @@
 
 - `scripts/deepseek_proxy.py`：本地 DeepSeek 代理，负责读取 `.env.local` 并调用模型；
 - `src/data/interns.ts`：五名实习生的角色提示词、性格、风格、边界和默认行动；
-- `src/data/week1.ts`、`src/data/week2.ts`、`src/data/week3.ts`：前三周结构化事件内容；
+- `src/data/week1.ts` 至 `src/data/week4.ts`：四周结构化事件内容；
 - `src/game/llmClient.ts`：前端请求本地代理，失败时保留 mock 行动。
 
 ### 内容模块
